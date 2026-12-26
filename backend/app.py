@@ -10,6 +10,10 @@ Honest limits:
 - WhatsApp sending is NOT live. Messages are copy-ready text only;
   official WhatsApp Cloud API integration is roadmap.
 - Lead score and matching are transparent rule-based scoring, documented below.
+- Zameen listing import uses the third-party API.SH Zameen API (Zameen.com
+  has no official public API) and only works when the dealer's own
+  APISH_KEY environment variable is set. Imported listings keep their
+  Zameen source link; agent phone numbers are never imported or stored.
 """
 import base64
 import hashlib
@@ -18,6 +22,7 @@ import json
 import os
 import time
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 
 import httpx
 from pathlib import Path
@@ -27,12 +32,18 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import (Column, DateTime, Float, ForeignKey, Integer, String,
-                        Text, create_engine)
+                        Text, create_engine, inspect, text)
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./estate_agent.db")
 JWT_SECRET = os.getenv("JWT_SECRET", "dev-only-change-me")
 SEED_DEMO = os.getenv("SEED_DEMO", "false").lower() == "true"
+APISH_ZAMEEN_SEARCH_URL = "https://api.api.sh/zameen/v1/search"
+
+
+def apish_key() -> str:
+    """API.SH key from env (APISH_KEY, alias ZAMEEN_API_KEY). Never logged."""
+    return (os.getenv("APISH_KEY") or os.getenv("ZAMEEN_API_KEY") or "").strip()
 
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 engine = create_engine(DATABASE_URL, connect_args=connect_args)
@@ -63,12 +74,16 @@ class Listing(Base):
     type = Column(String(50), default="house")  # house|flat|plot|commercial
     price = Column(Float, default=0)
     area = Column(String(120), default="")
+    city = Column(String(120), default="")
     rooms = Column(Integer, default=0)
     baths = Column(Integer, default=0)
     size = Column(String(80), default="")  # e.g. "10 Marla", "1200 sq ft"
     status = Column(String(50), default="available")  # available|reserved|sold|rented
     description = Column(Text, default="")
     photo_url = Column(String(500), default="")
+    source = Column(String(50), default="manual")  # manual|zameen
+    source_url = Column(String(500), default="")
+    external_id = Column(String(120), default="", index=True)
     created_at = Column(DateTime, default=now)
     owner = relationship("User", back_populates="listings")
 
@@ -103,6 +118,30 @@ class Viewing(Base):
 
 
 Base.metadata.create_all(engine)
+
+
+def _migrate_listing_columns():
+    """Lightweight migration: add newer listing columns to existing DBs."""
+    new_columns = {
+        "city": "VARCHAR(120) DEFAULT ''",
+        "source": "VARCHAR(50) DEFAULT 'manual'",
+        "source_url": "VARCHAR(500) DEFAULT ''",
+        "external_id": "VARCHAR(120) DEFAULT ''",
+    }
+    try:
+        existing = {c["name"] for c in inspect(engine).get_columns("listings")}
+        missing = {k: v for k, v in new_columns.items() if k not in existing}
+        if missing:
+            with engine.begin() as conn:
+                for name, ddl in missing.items():
+                    conn.execute(text(
+                        f"ALTER TABLE listings ADD COLUMN {name} {ddl}"))
+    except Exception:
+        # Fresh DBs already have the columns via create_all; never block boot.
+        pass
+
+
+_migrate_listing_columns()
 
 app = FastAPI(title="EstateAgent API", version="1.0.0")
 STATIC_DIR = Path(__file__).parent / "static"
@@ -186,6 +225,7 @@ class ListingIn(BaseModel):
     type: str = "house"
     price: float = 0
     area: str = ""
+    city: str = ""
     rooms: int = 0
     baths: int = 0
     size: str = ""
@@ -284,9 +324,13 @@ def lead_score(db, client: Client):
 # ---------------- serializers ----------------
 def listing_out(l: Listing):
     return {"id": l.id, "title": l.title, "type": l.type, "price": l.price,
-            "area": l.area, "rooms": l.rooms, "baths": l.baths, "size": l.size,
+            "area": l.area, "city": getattr(l, "city", "") or "",
+            "rooms": l.rooms, "baths": l.baths, "size": l.size,
             "status": l.status, "description": l.description,
             "photo_url": l.photo_url,
+            "source": getattr(l, "source", "manual") or "manual",
+            "source_url": getattr(l, "source_url", "") or "",
+            "external_id": getattr(l, "external_id", "") or "",
             "created_at": l.created_at.isoformat() if l.created_at else None}
 
 
@@ -675,6 +719,189 @@ def analytics(user=Depends(current_user), db=Depends(get_db)):
         "pipeline_value": pipeline_value,
         "top_areas": sorted(areas.items(), key=lambda x: -x[1])[:5],
     }
+
+
+# ---------------- Zameen import (third-party API.SH) ----------------
+# Zameen.com has no official public API. This integration uses the
+# third-party API.SH Zameen API with the dealer's own APISH_KEY.
+# Imported listings keep their Zameen source link for attribution.
+# Agent phone numbers from the API response are deliberately NOT
+# imported or stored.
+class ZameenUpstreamError(Exception):
+    def __init__(self, status_code: int, message: str = ""):
+        super().__init__(message or f"Upstream error {status_code}")
+        self.status_code = status_code
+        self.message = message
+
+
+class ZameenImportIn(BaseModel):
+    location: str = Field(min_length=1)
+    purpose: str = "sale"
+    type: Optional[str] = None
+    limit: int = Field(default=20, ge=1, le=50)
+    price_min: Optional[float] = None
+    price_max: Optional[float] = None
+    bedrooms: Optional[int] = None
+
+
+def fetch_zameen_search(params: dict, api_key: str) -> dict:
+    """One API.SH Zameen search call. Separate function so tests can
+    monkeypatch it. The API key is sent as a header and never logged."""
+    try:
+        r = httpx.get(APISH_ZAMEEN_SEARCH_URL, params=params,
+                      headers={"x-api-key": api_key}, timeout=30)
+    except httpx.HTTPError as exc:
+        raise ZameenUpstreamError(0, f"network error: {exc.__class__.__name__}")
+    try:
+        payload = r.json()
+    except Exception:
+        payload = {}
+    if r.status_code >= 400 or payload.get("success") is False:
+        raise ZameenUpstreamError(
+            r.status_code, str(payload.get("error") or "upstream error"))
+    return payload
+
+
+def _zameen_type(raw: str) -> str:
+    t = (raw or "").lower()
+    if "flat" in t or "apartment" in t or "penthouse" in t or "portion" in t:
+        return "flat"
+    if "plot" in t or "land" in t or "file" in t:
+        return "plot"
+    if "shop" in t or "commercial" in t or "office" in t or "warehouse" in t \
+            or "factory" in t or "building" in t:
+        return "commercial"
+    return "house"  # Houses / Homes / Farm Houses / Rooms
+
+
+def _size_from_m2(area_m2) -> str:
+    try:
+        marla = float(area_m2) / 25.2929  # 1 Marla = 25.2929 m²
+    except (TypeError, ValueError):
+        return ""
+    if marla <= 0:
+        return ""
+    if marla >= 20:
+        kanal = marla / 20
+        return f"{kanal:.1f}".rstrip("0").rstrip(".") + " Kanal"
+    return f"{marla:.1f}".rstrip("0").rstrip(".") + " Marla"
+
+
+def _map_zameen_result(item: dict, fallback_city: str):
+    """Map one API.SH result to Listing fields, or None to skip it.
+    NOTE: item phone/agent_name are intentionally never read here."""
+    external_id = str(item.get("id") or "").strip()
+    title = str(item.get("title") or "").strip()
+    try:
+        price = float(item.get("price") or 0)
+    except (TypeError, ValueError):
+        price = 0
+    if not external_id or not title or price <= 0:
+        return None
+    area = item.get("area") or ""
+    if isinstance(area, dict):
+        area = area.get("name") or ""
+    summary = str(item.get("summary") or "").strip()[:1000]
+    return {
+        "title": title[:255],
+        "type": _zameen_type(str(item.get("type") or "")),
+        "price": price,
+        "area": str(area)[:120],
+        "city": str(item.get("city") or fallback_city)[:120],
+        "rooms": int(item.get("bedrooms") or 0),
+        "baths": int(item.get("bathrooms") or 0),
+        "size": _size_from_m2(item.get("area_m2")),
+        "status": "available",
+        "description": summary,
+        "photo_url": str(item.get("cover_photo") or "")[:500],
+        "source": "zameen",
+        "source_url": str(item.get("url") or "")[:500],
+        "external_id": external_id[:120],
+    }
+
+
+@app.get("/api/integrations/zameen/status")
+def zameen_status(user=Depends(current_user)):
+    return {"configured": bool(apish_key()), "provider": "api.sh",
+            "note": "Third-party API.SH Zameen API; Zameen.com has no "
+                    "official public API. Set APISH_KEY to enable import."}
+
+
+@app.post("/api/integrations/zameen/import")
+def zameen_import(body: ZameenImportIn, user=Depends(current_user),
+                  db=Depends(get_db)):
+    api_key = apish_key()
+    if not api_key:
+        raise HTTPException(400,
+            "Zameen import is not configured. Get a free API key from "
+            "api.sh (Zameen API, free monthly credits), set it as the "
+            "APISH_KEY environment variable, and restart the server.")
+    if body.purpose not in ("sale", "rent"):
+        raise HTTPException(400, "purpose must be 'sale' or 'rent'")
+    params = {"location": body.location.strip(), "purpose": body.purpose}
+    if body.type:
+        params["type"] = body.type
+    if body.price_min:
+        params["price_min"] = body.price_min
+    if body.price_max:
+        params["price_max"] = body.price_max
+    if body.bedrooms:
+        params["bedrooms"] = body.bedrooms
+
+    results, credits_used, total_available = [], 0, 0
+    page = 1
+    try:
+        while len(results) < body.limit and page <= 5:
+            payload = fetch_zameen_search({**params, "page": page}, api_key)
+            batch = payload.get("results") or []
+            results.extend(batch)
+            credits_used += payload.get("credits_used") or 0
+            total_available = payload.get("total") or total_available
+            if not batch or not payload.get("next_page"):
+                break
+            page = payload["next_page"] if isinstance(
+                payload["next_page"], int) else page + 1
+    except ZameenUpstreamError as exc:
+        if exc.status_code in (401, 403):
+            raise HTTPException(502,
+                "API key invalid or not authorized for the Zameen API. "
+                "Check APISH_KEY and your api.sh plan/credits.")
+        if exc.status_code == 429:
+            raise HTTPException(429,
+                "Zameen API rate limit or credits exhausted. "
+                "Wait or top up credits at api.sh, then retry.")
+        raise HTTPException(502,
+            "Zameen API upstream unavailable. Please retry shortly.")
+
+    imported = updated = skipped = 0
+    seen = set()
+    for item in results[:body.limit]:
+        fields = _map_zameen_result(item, body.location.strip())
+        if fields is None or fields["external_id"] in seen:
+            skipped += 1
+            continue
+        seen.add(fields["external_id"])
+        existing = db.query(Listing).filter(
+            Listing.owner_id == user.id, Listing.source == "zameen",
+            Listing.external_id == fields["external_id"]).first()
+        if existing:
+            for key, value in fields.items():
+                setattr(existing, key, value)
+            if not existing.description:
+                existing.description = template_description(existing)
+            updated += 1
+        else:
+            listing = Listing(owner_id=user.id, **fields)
+            if not listing.description:
+                listing.description = template_description(listing)
+            db.add(listing)
+            imported += 1
+    db.commit()
+    return {"imported": imported, "updated": updated, "skipped": skipped,
+            "total_available": total_available, "credits_used": credits_used,
+            "source": "zameen",
+            "note": "Imported via third-party API.SH. Source links kept; "
+                    "agent phone numbers are not imported."}
 
 
 # ---------------- DEMO seed ----------------

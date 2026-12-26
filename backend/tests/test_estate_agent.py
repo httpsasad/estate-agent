@@ -8,8 +8,11 @@ os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(
 os.environ["SEED_DEMO"] = "true"
 os.environ.pop("GEMINI_API_KEY", None)
 os.environ.pop("OPENAI_API_KEY", None)
+os.environ.pop("APISH_KEY", None)
+os.environ.pop("ZAMEEN_API_KEY", None)
 
 from fastapi.testclient import TestClient  # noqa: E402
+import app as app_module  # noqa: E402
 from app import app  # noqa: E402
 
 client = TestClient(app)
@@ -149,3 +152,130 @@ def test_viewing_flow_and_analytics():
     assert stats["leads_by_stage"]["viewing"] == 1
     assert stats["pipeline_value"] == 45000000
     assert stats["top_areas"][0][0] == "DHA Phase 6"
+
+
+# ---------------- Zameen import (API.SH, monkeypatched) ----------------
+ZAMEEN_PHONE = "0300-9999999"  # fake; must never be stored/returned
+
+
+def zameen_payload(price1=42500000):
+    return {
+        "total": 137, "page": 1, "count": 2, "next_page": None,
+        "credits_used": 2,
+        "results": [
+            {"id": "z-1001", "url": "https://www.zameen.com/property/z-1001",
+             "title": "10 Marla House DHA Phase 6", "purpose": "for-sale",
+             "type": "Houses", "price": price1, "bedrooms": 5, "bathrooms": 5,
+             "area_m2": 252.929, "city": "Lahore", "area": "DHA Phase 6",
+             "summary": "Brand new house near park.", "verified": True,
+             "cover_photo": "https://example.com/house.jpg",
+             "agency": {"name": "Some Agency", "url": "https://example.com"},
+             "agent_name": "Some Agent", "phone": ZAMEEN_PHONE},
+            {"id": "z-1002", "url": "https://www.zameen.com/property/z-1002",
+             "title": "1 Kanal Plot DHA Bahawalpur", "purpose": "for-sale",
+             "type": "Residential Plots", "price": 18000000, "bedrooms": 0,
+             "bathrooms": 0, "area_m2": 505.858, "city": "Bahawalpur",
+             "area": "DHA Bahawalpur", "summary": "", "verified": False,
+             "cover_photo": "", "agency": {"name": "Other Agency"},
+             "agent_name": "Other Agent", "phone": ZAMEEN_PHONE},
+        ],
+    }
+
+
+def test_zameen_status_and_missing_key(monkeypatch):
+    monkeypatch.delenv("APISH_KEY", raising=False)
+    monkeypatch.delenv("ZAMEEN_API_KEY", raising=False)
+    assert client.get("/api/integrations/zameen/status").status_code == 401
+    h = register("zameen-nokey@example.com")
+    s = client.get("/api/integrations/zameen/status", headers=h)
+    assert s.status_code == 200 and s.json()["configured"] is False
+    r = client.post("/api/integrations/zameen/import",
+                    json={"location": "lahore"}, headers=h)
+    assert r.status_code == 400
+    assert "APISH_KEY" in r.json()["detail"]
+    assert "api.sh" in r.json()["detail"]
+
+
+def test_zameen_import_mapping_dedupe_and_no_phone(monkeypatch):
+    monkeypatch.setenv("APISH_KEY", "test-key-not-real")
+    h = register("zameen-import@example.com")
+    s = client.get("/api/integrations/zameen/status", headers=h).json()
+    assert s["configured"] is True
+    assert "test-key-not-real" not in str(s)
+
+    calls = []
+    def fake_fetch(params, api_key):
+        calls.append((params, api_key))
+        return zameen_payload()
+    monkeypatch.setattr(app_module, "fetch_zameen_search", fake_fetch)
+
+    r = client.post("/api/integrations/zameen/import",
+                    json={"location": "lahore", "purpose": "sale", "limit": 20},
+                    headers=h)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["imported"] == 2 and body["updated"] == 0
+    assert body["skipped"] == 0 and body["total_available"] == 137
+    assert body["credits_used"] == 2
+    assert calls[0][0]["location"] == "lahore"
+    assert calls[0][1] == "test-key-not-real"
+
+    rows = client.get("/api/listings", headers=h).json()
+    assert len(rows) == 2
+    assert ZAMEEN_PHONE not in str(rows)
+    house = [x for x in rows if x["external_id"] == "z-1001"][0]
+    assert house["type"] == "house" and house["city"] == "Lahore"
+    assert house["area"] == "DHA Phase 6" and house["size"] == "10 Marla"
+    assert house["source"] == "zameen"
+    assert house["source_url"] == "https://www.zameen.com/property/z-1001"
+    assert house["photo_url"] == "https://example.com/house.jpg"
+    assert house["status"] == "available"
+    plot = [x for x in rows if x["external_id"] == "z-1002"][0]
+    assert plot["type"] == "plot" and plot["size"] == "1 Kanal"
+    assert plot["city"] == "Bahawalpur" and plot["description"]
+
+    # Re-import same external IDs with a changed price: update, no duplicates.
+    monkeypatch.setattr(app_module, "fetch_zameen_search",
+                        lambda params, key: zameen_payload(price1=39900000))
+    r2 = client.post("/api/integrations/zameen/import",
+                     json={"location": "lahore"}, headers=h).json()
+    assert r2["imported"] == 0 and r2["updated"] == 2
+    rows2 = client.get("/api/listings", headers=h).json()
+    assert len(rows2) == 2
+    house2 = [x for x in rows2 if x["external_id"] == "z-1001"][0]
+    assert house2["price"] == 39900000
+
+    # Another dealer importing the same listings gets their own copies.
+    h2 = register("zameen-import2@example.com")
+    r3 = client.post("/api/integrations/zameen/import",
+                     json={"location": "lahore"}, headers=h2).json()
+    assert r3["imported"] == 2
+    assert len(client.get("/api/listings", headers=h2).json()) == 2
+    assert len(client.get("/api/listings", headers=h).json()) == 2
+
+
+def test_zameen_upstream_error_mapping(monkeypatch):
+    monkeypatch.setenv("APISH_KEY", "test-key-not-real")
+    h = register("zameen-errors@example.com")
+    cases = [
+        (401, 502, "API key invalid"),
+        (403, 502, "API key invalid"),
+        (429, 429, "rate limit or credits"),
+        (500, 502, "upstream unavailable"),
+        (0, 502, "upstream unavailable"),
+    ]
+    for upstream_status, expected_status, needle in cases:
+        def boom(params, key, s=upstream_status):
+            raise app_module.ZameenUpstreamError(s, "upstream said no")
+        monkeypatch.setattr(app_module, "fetch_zameen_search", boom)
+        r = client.post("/api/integrations/zameen/import",
+                        json={"location": "bahawalpur"}, headers=h)
+        assert r.status_code == expected_status, (upstream_status, r.text)
+        assert needle in r.json()["detail"]
+    # Bad purpose is a clear 400, limit over 50 is rejected.
+    r = client.post("/api/integrations/zameen/import",
+                    json={"location": "lahore", "purpose": "buy"}, headers=h)
+    assert r.status_code == 400
+    r = client.post("/api/integrations/zameen/import",
+                    json={"location": "lahore", "limit": 51}, headers=h)
+    assert r.status_code == 422

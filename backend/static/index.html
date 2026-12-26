@@ -32,8 +32,9 @@ label{font-size:12px;color:var(--muted);display:block;margin:10px 0 4px;text-tra
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px}
 .card{background:linear-gradient(160deg,var(--panel),#0e1c36);border:1px solid var(--line);border-radius:18px;overflow:hidden}
 .card:hover{border-color:var(--gold)}
-.thumb{height:140px;display:flex;align-items:flex-end;padding:14px;font-size:34px;position:relative}
-.thumb .badge{position:absolute;top:12px;right:12px}
+.thumb{height:140px;display:flex;align-items:flex-end;padding:14px;font-size:34px;position:relative;overflow:hidden}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.thumb .badge{position:absolute;top:12px;right:12px;z-index:2}
 .badge{background:var(--emerald);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;text-transform:uppercase}
 .badge.reserved{background:var(--gold);color:#1a1405}.badge.sold,.badge.rented{background:var(--red)}
 .card-body{padding:16px}.card-body h3{font-size:17px;margin-bottom:6px}
@@ -151,9 +152,12 @@ async function api(path, opts={}){
 const gradients = ["linear-gradient(135deg,#1d3a6e,#c9a227)","linear-gradient(135deg,#0f5132,#1fa97a)","linear-gradient(135deg,#3b2a6e,#7b5ea7)","linear-gradient(135deg,#6e2a2a,#c96a27)","linear-gradient(135deg,#14424e,#1f8aa9)","linear-gradient(135deg,#4e4414,#c9a227)"];
 const icons = {house:"🏠", flat:"🏢", plot:"🌳", commercial:"🏬"};
 function listingCard(l, i=0, extra=""){
-  return `<div class="card"><div class="thumb" style="background:${gradients[i%gradients.length]}">${icons[l.type]||"🏠"}<span class="badge ${esc(l.status)}">${esc(l.status)}</span></div>
+  const photo = l.photo_url ? `<img src="${esc(l.photo_url)}" alt="${esc(l.title)}" loading="lazy" onerror="this.remove()">` : (icons[l.type]||"🏠");
+  const source = l.source_url ? `<div class="meta">🔗 <a href="${esc(l.source_url)}" target="_blank" rel="noopener noreferrer">Source: ${esc(l.source==="zameen"?"Zameen":l.source)}</a></div>` : "";
+  const place = [l.area, l.city].filter(Boolean).join(", ");
+  return `<div class="card"><div class="thumb" style="background:${gradients[i%gradients.length]}">${photo}<span class="badge ${esc(l.status)}">${esc(l.status)}</span></div>
   <div class="card-body"><h3>${esc(l.title)}</h3><div class="price">${pkr(l.price)}</div>
-  <div class="meta">📍 ${esc(l.area)} · ${esc(l.type)}<br>${l.rooms?`🛏 ${l.rooms} rooms · `:""}${l.baths?`🛁 ${l.baths} baths · `:""}${esc(l.size)}</div>${extra}</div></div>`;
+  <div class="meta">📍 ${esc(place)} · ${esc(l.type)}<br>${l.rooms?`🛏 ${l.rooms} rooms · `:""}${l.baths?`🛁 ${l.baths} baths · `:""}${esc(l.size)}</div>${source}${extra}</div></div>`;
 }
 
 /* ---------- landing ---------- */
@@ -238,6 +242,20 @@ function pageDashboard(){
 
 function pageListings(){
   $("main").innerHTML = `<h2>Listings</h2><p class="sub">Search, filter, description generate — sab yahin.</p>
+  <div class="panel">
+    <h3>🏡 Import from Zameen</h3>
+    <p class="meta" id="zameen-status">Checking Zameen API status...</p>
+    <div class="filters" style="margin:14px 0 0">
+      <div><label>City</label><select id="z-city"><option value="lahore">Lahore</option><option value="bahawalpur">Bahawalpur</option></select></div>
+      <div><label>Other location (optional)</label><input id="z-location" placeholder="e.g. karachi or area slug"></div>
+      <div><label>Purpose</label><select id="z-purpose"><option value="sale">For sale</option><option value="rent">For rent</option></select></div>
+      <div><label>Type</label><select id="z-type"><option value="">All types</option><option value="Homes">Homes</option><option value="Houses_Property">Houses</option><option value="Flats_Apartments">Flats</option><option value="Plots">Plots</option><option value="Commercial">Commercial</option><option value="Shops">Shops</option></select></div>
+      <div><label>Limit (max 50)</label><input id="z-limit" type="number" value="20" min="1" max="50"></div>
+      <div style="align-self:end"><button class="btn-gold" id="z-import-btn" style="width:100%" onclick="importZameen()">Import listings</button></div>
+    </div>
+    <p class="meta" id="zameen-result" style="margin-top:12px"></p>
+    <p class="meta">Imported via the third-party API.SH Zameen API (Zameen.com has no official public API). Each import uses API credits. Source links are kept on listings; agent phone numbers are not imported.</p>
+  </div>
   <div class="filters">
     <input id="f-q" placeholder="Search title..." oninput="filterListings()">
     <select id="f-type" onchange="filterListings()"><option value="">All types</option><option>house</option><option>flat</option><option>plot</option><option>commercial</option></select>
@@ -247,6 +265,36 @@ function pageListings(){
     <button class="btn-gold" onclick="listingForm()">+ Add listing</button>
   </div><div class="grid" id="listing-grid"></div>`;
   filterListings();
+  loadZameenStatus();
+}
+async function loadZameenStatus(){
+  const el = $("zameen-status"); if(!el) return;
+  try{
+    const s = await api("/api/integrations/zameen/status");
+    el.textContent = s.configured
+      ? "✅ Zameen API key configured — import is ready."
+      : "⚠️ Not configured yet. Get a free key from api.sh (Zameen API), set APISH_KEY on the server and restart, then import here.";
+  }catch(e){ el.textContent = "Could not check Zameen API status."; }
+}
+async function importZameen(){
+  const btn = $("z-import-btn"), out = $("zameen-result");
+  const location = $("z-location").value.trim() || $("z-city").value;
+  const body = {location, purpose:$("z-purpose").value,
+    limit:Math.min(50, Math.max(1, +$("z-limit").value || 20))};
+  if($("z-type").value) body.type = $("z-type").value;
+  btn.disabled = true; btn.textContent = "Importing...";
+  out.textContent = "Fetching listings from Zameen via API.SH...";
+  try{
+    const r = await api("/api/integrations/zameen/import", {method:"POST", body:JSON.stringify(body)});
+    out.textContent = `✅ Done: ${r.imported} imported, ${r.updated} updated, ${r.skipped} skipped (${r.total_available} available on Zameen, ${r.credits_used} credits used).`;
+    await refresh(); filterListings();
+    toast("Zameen import complete");
+  }catch(e){
+    out.textContent = "❌ " + e.message;
+    toast(e.message);
+  }finally{
+    btn.disabled = false; btn.textContent = "Import listings";
+  }
 }
 async function filterListings(){
   const q = new URLSearchParams();
@@ -269,7 +317,8 @@ function listingForm(){
   <div class="row"><div><label>Type</label><select id="l-type"><option>house</option><option>flat</option><option>plot</option><option>commercial</option></select></div>
   <div><label>Status</label><select id="l-status"><option>available</option><option>reserved</option><option>sold</option><option>rented</option></select></div></div>
   <div class="row"><div><label>Price (PKR)</label><input id="l-price" type="number"></div>
-  <div><label>Area</label><input id="l-area" placeholder="DHA Phase 6"></div></div>
+  <div><label>Area</label><input id="l-area" placeholder="DHA Phase 6"></div>
+  <div><label>City</label><input id="l-city" placeholder="Lahore"></div></div>
   <div class="row"><div><label>Rooms</label><input id="l-rooms" type="number" value="0"></div>
   <div><label>Baths</label><input id="l-baths" type="number" value="0"></div>
   <div><label>Size</label><input id="l-size" placeholder="10 Marla"></div></div>
@@ -279,7 +328,7 @@ async function saveListing(){
   try{
     await api("/api/listings",{method:"POST",body:JSON.stringify({
       title:$("l-title").value,type:$("l-type").value,status:$("l-status").value,
-      price:+$("l-price").value||0,area:$("l-area").value,rooms:+$("l-rooms").value||0,
+      price:+$("l-price").value||0,area:$("l-area").value,city:$("l-city").value,rooms:+$("l-rooms").value||0,
       baths:+$("l-baths").value||0,size:$("l-size").value})});
     closeModal(); await refresh(); go("listings"); toast("Listing add ho gayi");
   }catch(e){ toast(e.message); }

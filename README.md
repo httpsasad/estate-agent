@@ -22,6 +22,14 @@ is mobile-responsive, so it works on a phone browser too.
 - **Matching and lead score are transparent rule-based scoring**, documented
   below — not a trained ML model.
 - DEMO listing visuals are CSS gradients, not photos of real properties.
+- **Zameen import needs your own API key.** Zameen.com has no official
+  public API, so EstateAgent integrates the third-party
+  [API.SH Zameen API](https://api.sh/zameen-api). The integration is ready
+  but was **not live-tested with a real key** (tests use a mocked API
+  response). Each import call uses API.SH credits (free monthly credits
+  are available; paid calls are cheap). Imported listings keep their
+  Zameen source link, and agent phone numbers are deliberately **not**
+  imported or stored.
 
 ## Features
 
@@ -29,6 +37,10 @@ is mobile-responsive, so it works on a phone browser too.
 - Multi-dealer isolation: each agency only ever sees its own listings,
   clients and viewings (covered by tests)
 - Listings CRUD with search + filters (type, status, area, price, rooms)
+- **Import real listings from Zameen** (Lahore, Bahawalpur, or any
+  location slug) via the third-party API.SH Zameen API: title, price,
+  area/city, rooms, baths, size in Marla/Kanal, photo and source link.
+  Re-importing updates existing listings instead of duplicating them
 - Clients pipeline: new → viewing → negotiation → deal / lost
 - Explainable lead score (matching stock, viewings, stage, recency)
 - Smart matching both ways: client → ranked listings, listing → ranked buyers,
@@ -73,6 +85,35 @@ default; set `SEED_DEMO=false` for a clean database.
 
 API docs: http://127.0.0.1:8000/docs · Health: http://127.0.0.1:8000/health
 
+## Zameen import setup (API.SH)
+
+Zameen.com has no official public API. EstateAgent imports listings through
+the third-party [API.SH Zameen API](https://api.sh/zameen-api) using your
+own key:
+
+1. Create an account at [api.sh](https://api.sh) and get an API key for the
+   Zameen API (free monthly credits are included).
+2. Set the key as an environment variable before starting the server:
+
+   ```bash
+   export APISH_KEY="your-api-sh-key"   # ZAMEEN_API_KEY also works
+   cd backend && python run.py
+   ```
+
+   On Render/Railway/etc., add `APISH_KEY` in the service's environment
+   settings instead. Never commit the key to git.
+3. Login, open **Listings → Import from Zameen**, pick Lahore or
+   Bahawalpur (or type another location), choose purpose/type/limit and
+   click **Import listings**.
+
+Imported listings appear in your CRM with their photo and a
+"Source: Zameen" link back to the original listing. Re-importing the same
+search updates prices/details instead of creating duplicates. Agent phone
+numbers from the API are not imported or stored. Each import uses API.SH
+credits (the result summary shows how many), so keep limits sensible.
+Without `APISH_KEY` set, the import panel shows setup instructions and the
+rest of the CRM works as before.
+
 ## Docker
 
 ```bash
@@ -91,7 +132,9 @@ cd backend
 
 The suite covers auth, tenant isolation, listing CRUD/filters, matching
 ranking with reasons, lead score, description fallback, message generation,
-the viewing flow and analytics.
+the viewing flow, analytics, and the Zameen import (mocked API.SH response:
+mapping, dedupe/update on re-import, agent phone never stored, missing-key
+setup error, upstream error mapping).
 
 ## API overview
 
@@ -112,6 +155,8 @@ the viewing flow and analytics.
 | GET/POST | `/api/viewings` | List / schedule viewings |
 | PUT/DELETE | `/api/viewings/{id}` | Complete/cancel / delete viewing |
 | GET | `/api/analytics` | Pipeline and stock analytics |
+| GET | `/api/integrations/zameen/status` | Is `APISH_KEY` configured? |
+| POST | `/api/integrations/zameen/import` | Import Zameen listings via API.SH |
 
 ## Screenshots
 
