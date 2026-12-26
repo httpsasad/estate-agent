@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EstateAgent — AI CRM for Property Dealers</title>
+<style>
+:root{--navy:#0a1428;--navy2:#101f3d;--panel:#13233f;--gold:#c9a227;--gold2:#e8c766;--emerald:#1fa97a;--text:#eef2f8;--muted:#9fb0c7;--line:#24365a;--red:#e05252}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:linear-gradient(160deg,var(--navy),#0d1b33 55%,#0a1428);color:var(--text);min-height:100vh}
+a{color:var(--gold2)}
+button{cursor:pointer;border:none;border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;transition:.15s}
+.btn-gold{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1405}
+.btn-gold:hover{filter:brightness(1.1)}
+.btn-ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.btn-ghost:hover{border-color:var(--gold)}
+.btn-green{background:var(--emerald);color:#fff}
+input,select,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0c1930;color:var(--text);font-size:14px}
+label{font-size:12px;color:var(--muted);display:block;margin:10px 0 4px;text-transform:uppercase;letter-spacing:.5px}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:16px 5%;position:sticky;top:0;background:rgba(10,20,40,.92);backdrop-filter:blur(8px);z-index:50;border-bottom:1px solid var(--line)}
+.logo{font-size:24px;font-weight:800}.logo span{color:var(--gold2)}
+.hero{padding:64px 5% 40px;max-width:1200px;margin:auto;display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
+.hero h1{font-size:48px;line-height:1.1}.hero h1 span{color:var(--gold2)}
+.hero p{color:var(--muted);font-size:17px;margin:18px 0 26px;line-height:1.6}
+.eyebrow{color:var(--emerald);font-weight:700;letter-spacing:2px;font-size:12px;text-transform:uppercase}
+.hero-card{background:linear-gradient(150deg,var(--panel),#0e1c36);border:1px solid var(--line);border-radius:20px;padding:26px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}
+.stat{background:#0c1930;border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center}
+.stat b{font-size:22px;color:var(--gold2);display:block}.stat small{color:var(--muted)}
+.section{max-width:1200px;margin:auto;padding:30px 5% 60px}
+.section h2{font-size:30px;margin-bottom:6px}.section .sub{color:var(--muted);margin-bottom:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px}
+.card{background:linear-gradient(160deg,var(--panel),#0e1c36);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.card:hover{border-color:var(--gold)}
+.thumb{height:140px;display:flex;align-items:flex-end;padding:14px;font-size:34px;position:relative}
+.thumb .badge{position:absolute;top:12px;right:12px}
+.badge{background:var(--emerald);color:#fff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:20px;text-transform:uppercase}
+.badge.reserved{background:var(--gold);color:#1a1405}.badge.sold,.badge.rented{background:var(--red)}
+.card-body{padding:16px}.card-body h3{font-size:17px;margin-bottom:6px}
+.price{color:var(--gold2);font-weight:800;font-size:18px}
+.meta{color:var(--muted);font-size:13px;margin-top:6px;line-height:1.6}
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.feature{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px}
+.feature .icon{font-size:30px;margin-bottom:12px}.feature p{color:var(--muted);line-height:1.6;margin-top:8px;font-size:14px}
+.layout{display:grid;grid-template-columns:230px 1fr;min-height:calc(100vh - 65px)}
+.sidebar{background:rgba(13,27,51,.7);border-right:1px solid var(--line);padding:22px 14px}
+.sidebar button{display:block;width:100%;text-align:left;background:transparent;color:var(--muted);margin-bottom:6px}
+.sidebar button.active{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1a1405}
+.main{padding:28px 4%;max-width:1250px;width:100%}
+.main h2{font-size:28px;margin-bottom:4px}.main .sub{color:var(--muted);margin-bottom:22px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;margin-bottom:24px}
+.kpi{background:linear-gradient(160deg,var(--panel),#0e1c36);border:1px solid var(--line);border-radius:16px;padding:20px}
+.kpi b{font-size:30px;color:var(--gold2);display:block}.kpi small{color:var(--muted)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:20px}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.pipeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;align-items:start}
+.col{background:#0c1930;border:1px solid var(--line);border-radius:16px;padding:14px;min-height:120px}
+.col h4{text-transform:capitalize;margin-bottom:12px;color:var(--gold2)}
+.lead{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.score{display:inline-block;background:var(--emerald);color:#fff;font-weight:800;border-radius:20px;padding:2px 10px;font-size:12px}
+.score.mid{background:var(--gold);color:#1a1405}.score.low{background:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:10px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--gold2);text-transform:uppercase;font-size:11px;letter-spacing:1px}
+.modal-bg{position:fixed;inset:0;background:rgba(4,8,18,.75);display:flex;align-items:center;justify-content:center;z-index:100;padding:16px}
+.modal{background:var(--navy2);border:1px solid var(--line);border-radius:20px;padding:28px;width:100%;max-width:520px;max-height:90vh;overflow:auto}
+.modal h3{font-size:22px;margin-bottom:8px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+.hidden{display:none!important}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--emerald);color:#fff;padding:12px 22px;border-radius:12px;font-weight:600;z-index:200;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+.reasons{color:var(--muted);font-size:13px;line-height:1.7;margin-top:8px}
+textarea.msg{min-height:150px;line-height:1.6}
+footer{padding:30px 5%;color:var(--muted);border-top:1px solid var(--line);text-align:center;font-size:13px}
+@media(max-width:860px){.hero{grid-template-columns:1fr;padding-top:36px}.hero h1{font-size:34px}.layout{grid-template-columns:1fr}.sidebar{display:flex;overflow-x:auto;padding:10px}.sidebar button{white-space:nowrap;width:auto}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="logo">Estate<span>Agent</span></div>
+  <div id="top-actions" class="row" style="flex:none"></div>
+</header>
+
+<div id="landing">
+  <section class="hero">
+    <div>
+      <div class="eyebrow">AI CRM for Property Dealers</div>
+      <h1>Har client ke liye <span>sahi property</span>, khud-ba-khud.</h1>
+      <p>EstateAgent listings, clients aur viewings ko ek jagah rakhta hai — smart matching har client ko budget, area aur rooms ke hisaab se best properties suggest karti hai, wajah ke sath. Lead score batata hai konsa client zyada serious hai.</p>
+      <div class="row" style="max-width:420px">
+        <button class="btn-gold" onclick="demoLogin()">Try DEMO agency</button>
+        <button class="btn-ghost" onclick="showAuth('register')">Create account</button>
+      </div>
+      <p style="font-size:13px;margin-top:16px">DEMO login: demo@estateagent.example / Demo1234! — sample data only, no real properties or customers.</p>
+    </div>
+    <div class="hero-card">
+      <h3>🏠 DEMO Skyline Properties</h3>
+      <p class="meta">Live DEMO showcase — ye listings sample/demo hain.</p>
+      <div class="stat-row">
+        <div class="stat"><b id="hero-listings">8</b><small>DEMO listings</small></div>
+        <div class="stat"><b>6</b><small>DEMO clients</small></div>
+        <div class="stat"><b>100</b><small>match score</small></div>
+      </div>
+      <div id="hero-featured" style="margin-top:18px"></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>DEMO Listings</h2>
+    <p class="sub">Clearly-labeled DEMO properties from the seeded demo agency.</p>
+    <div class="grid" id="demo-grid"></div>
+  </section>
+
+  <section class="section">
+    <h2>Dealer ke liye kya kya hai</h2>
+    <p class="sub">Python (FastAPI) par bana hua poora CRM — phone browser par bhi chalta hai.</p>
+    <div class="features">
+      <div class="feature"><div class="icon">🎯</div><h3>Smart Matching</h3><p>Budget, area, rooms aur type par ranked properties, har match ki wajah ke sath.</p></div>
+      <div class="feature"><div class="icon">🔥</div><h3>Lead Score</h3><p>Explainable score: matching stock, viewings, pipeline stage aur recency.</p></div>
+      <div class="feature"><div class="icon">✍️</div><h3>AI Descriptions</h3><p>Listing ki professional description ek click par. LLM sirf API key ke sath, warna smart template.</p></div>
+      <div class="feature"><div class="icon">💬</div><h3>Ready Messages</h3><p>English + Roman Urdu copy-ready client messages. WhatsApp sending roadmap hai, abhi copy-paste.</p></div>
+    </div>
+  </section>
+  <footer>EstateAgent — Python / FastAPI CRM for property dealers. DEMO data only on this page.</footer>
+</div>
+
+<div id="app" class="hidden">
+  <div class="layout">
+    <nav class="sidebar" id="sidebar"></nav>
+    <main class="main" id="main"></main>
+  </div>
+</div>
+
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+
+<script>
+const API = "";
+let token = localStorage.getItem("estate_token") || "";
+let me = null, page = "dashboard";
+let cache = {listings:[], clients:[], viewings:[], analytics:null};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function pkr(n){ n=+n||0; if(n>=1e7) return "PKR "+(n/1e7).toFixed(2)+" crore"; if(n>=1e5) return "PKR "+(n/1e5).toFixed(1)+" lakh"; return "PKR "+n.toLocaleString(); }
+function toast(msg){ $("toast-root").innerHTML = `<div class="toast">${esc(msg)}</div>`; setTimeout(()=>$("toast-root").innerHTML="",2600); }
+async function api(path, opts={}){
+  const r = await fetch(API+path, {...opts, headers:{"Content-Type":"application/json", ...(token?{"Authorization":"Bearer "+token}:{}), ...(opts.headers||{})}});
+  if(!r.ok){ let d="Request failed"; try{ d=(await r.json()).detail||d }catch(e){} throw new Error(d); }
+  return r.json();
+}
+const gradients = ["linear-gradient(135deg,#1d3a6e,#c9a227)","linear-gradient(135deg,#0f5132,#1fa97a)","linear-gradient(135deg,#3b2a6e,#7b5ea7)","linear-gradient(135deg,#6e2a2a,#c96a27)","linear-gradient(135deg,#14424e,#1f8aa9)","linear-gradient(135deg,#4e4414,#c9a227)"];
+const icons = {house:"🏠", flat:"🏢", plot:"🌳", commercial:"🏬"};
+function listingCard(l, i=0, extra=""){
+  return `<div class="card"><div class="thumb" style="background:${gradients[i%gradients.length]}">${icons[l.type]||"🏠"}<span class="badge ${esc(l.status)}">${esc(l.status)}</span></div>
+  <div class="card-body"><h3>${esc(l.title)}</h3><div class="price">${pkr(l.price)}</div>
+  <div class="meta">📍 ${esc(l.area)} · ${esc(l.type)}<br>${l.rooms?`🛏 ${l.rooms} rooms · `:""}${l.baths?`🛁 ${l.baths} baths · `:""}${esc(l.size)}</div>${extra}</div></div>`;
+}
+
+/* ---------- landing ---------- */
+async function loadDemo(){
+  try{
+    const d = await api("/api/public/demo");
+    $("hero-listings").textContent = d.listings.length || 8;
+    $("demo-grid").innerHTML = d.listings.map((l,i)=>listingCard(l,i)).join("") || "<p class='meta'>DEMO seed band hai. SEED_DEMO=true se chalayein.</p>";
+    if(d.listings[0]) $("hero-featured").innerHTML = listingCard(d.listings[0],0);
+  }catch(e){ $("demo-grid").innerHTML = "<p class='meta'>Backend se connect nahi ho raha.</p>"; }
+}
+function renderTop(){
+  $("top-actions").innerHTML = token
+    ? `<span class="meta" style="align-self:center">${esc(me?.agency_name||"")}</span><button class="btn-ghost" onclick="logout()">Logout</button>`
+    : `<button class="btn-ghost" onclick="showAuth('login')">Login</button><button class="btn-gold" onclick="showAuth('register')">Start free</button>`;
+}
+
+/* ---------- auth ---------- */
+function showAuth(mode){
+  openModal(`<h3>${mode==="login"?"Welcome back":"Create your agency account"}</h3>
+  <p class="meta">EstateAgent CRM — Python/FastAPI, har dealer ka data alag.</p>
+  ${mode==="register"?`<label>Agency name</label><input id="auth-agency" placeholder="Skyline Properties">`:""}
+  <label>Email</label><input id="auth-email" type="email" placeholder="you@agency.com">
+  <label>Password</label><input id="auth-pass" type="password" placeholder="••••••••">
+  <div style="height:16px"></div>
+  <button class="btn-gold" style="width:100%" onclick="doAuth('${mode}')">${mode==="login"?"Login":"Create account"}</button>
+  <p class="meta" style="margin-top:14px;text-align:center"><a href="#" onclick="event.preventDefault();demoLogin()">DEMO agency se try karein</a></p>`);
+}
+async function doAuth(mode){
+  try{
+    const body = {email:$("auth-email").value, password:$("auth-pass").value};
+    if(mode==="register") body.agency_name = $("auth-agency").value || "My Agency";
+    const r = await api("/api/auth/"+mode, {method:"POST", body:JSON.stringify(body)});
+    token = r.token; me = r.user; localStorage.setItem("estate_token", token);
+    closeModal(); enterApp();
+  }catch(e){ toast(e.message); }
+}
+async function demoLogin(){
+  try{
+    const r = await api("/api/auth/login", {method:"POST", body:JSON.stringify({email:"demo@estateagent.example", password:"Demo1234!"})});
+    token = r.token; me = r.user; localStorage.setItem("estate_token", token);
+    closeModal(); enterApp();
+  }catch(e){ toast("DEMO login nahi hua — backend SEED_DEMO=true se chalain"); }
+}
+function logout(){ token=""; me=null; localStorage.removeItem("estate_token"); $("app").classList.add("hidden"); $("landing").classList.remove("hidden"); renderTop(); loadDemo(); }
+
+/* ---------- app shell ---------- */
+const PAGES = [["dashboard","📊 Dashboard"],["listings","🏠 Listings"],["clients","👥 Clients Pipeline"],["matching","🎯 Matching"],["viewings","📅 Viewings"],["analytics","📈 Analytics"]];
+async function enterApp(){
+  if(!me) me = await api("/api/me");
+  $("landing").classList.add("hidden"); $("app").classList.remove("hidden");
+  renderTop(); await refresh(); go("dashboard");
+}
+async function refresh(){
+  [cache.listings, cache.clients, cache.viewings, cache.analytics] = await Promise.all([
+    api("/api/listings"), api("/api/clients"), api("/api/viewings"), api("/api/analytics")]);
+}
+function go(p){
+  page = p;
+  $("sidebar").innerHTML = PAGES.map(([k,label])=>`<button class="${k===p?"active":""}" onclick="go('${k}')">${label}</button>`).join("");
+  ({dashboard:pageDashboard, listings:pageListings, clients:pageClients, matching:pageMatching, viewings:pageViewings, analytics:pageAnalytics}[p])();
+}
+function scoreBadge(s){ return `<span class="score ${s>=65?"":s>=40?"mid":"low"}">${s}</span>`; }
+
+function pageDashboard(){
+  const a = cache.analytics;
+  $("main").innerHTML = `<h2>${esc(me.agency_name)}</h2><p class="sub">Aaj ki pipeline ek nazar mein.</p>
+  <div class="kpis">
+    <div class="kpi"><b>${a.total_listings}</b><small>Total listings</small></div>
+    <div class="kpi"><b>${a.listings_by_status.available||0}</b><small>Available</small></div>
+    <div class="kpi"><b>${a.total_clients}</b><small>Clients / leads</small></div>
+    <div class="kpi"><b>${a.viewings_this_week}</b><small>Viewings this week</small></div>
+    <div class="kpi"><b>${pkr(a.pipeline_value)}</b><small>Pipeline value</small></div>
+  </div>
+  <div class="panel"><h3>🔥 Hottest leads</h3><div style="height:12px"></div>
+  ${[...cache.clients].sort((x,y)=>y.lead_score-x.lead_score).slice(0,4).map(c=>`<div class="lead"><b>${esc(c.name)}</b> ${scoreBadge(c.lead_score)}<div class="meta">${esc(c.preferred_area)} · ${pkr(c.budget_min)} – ${pkr(c.budget_max)} · stage: ${esc(c.stage)}</div><div class="reasons">${c.lead_score_reasons.map(esc).join(" · ")}</div></div>`).join("") || "<p class='meta'>Abhi koi client nahi.</p>"}
+  </div>
+  <div class="panel"><h3>📅 Upcoming viewings</h3><div style="height:12px"></div>
+  ${cache.viewings.filter(v=>v.status==="scheduled").slice(0,5).map(v=>`<div class="lead"><b>${esc(v.client_name)}</b> → ${esc(v.listing_title)}<div class="meta">${new Date(v.scheduled_at).toLocaleString()}</div></div>`).join("") || "<p class='meta'>Koi viewing schedule nahi.</p>"}
+  </div>`;
+}
+
+function pageListings(){
+  $("main").innerHTML = `<h2>Listings</h2><p class="sub">Search, filter, description generate — sab yahin.</p>
+  <div class="filters">
+    <input id="f-q" placeholder="Search title..." oninput="filterListings()">
+    <select id="f-type" onchange="filterListings()"><option value="">All types</option><option>house</option><option>flat</option><option>plot</option><option>commercial</option></select>
+    <select id="f-status" onchange="filterListings()"><option value="">All status</option><option>available</option><option>reserved</option><option>sold</option><option>rented</option></select>
+    <input id="f-area" placeholder="Area (DHA, Bahria...)" oninput="filterListings()">
+    <input id="f-max" type="number" placeholder="Max price (PKR)" oninput="filterListings()">
+    <button class="btn-gold" onclick="listingForm()">+ Add listing</button>
+  </div><div class="grid" id="listing-grid"></div>`;
+  filterListings();
+}
+async function filterListings(){
+  const q = new URLSearchParams();
+  if($("f-q").value) q.set("q",$("f-q").value);
+  if($("f-type").value) q.set("type",$("f-type").value);
+  if($("f-status").value) q.set("status",$("f-status").value);
+  if($("f-area").value) q.set("area",$("f-area").value);
+  if($("f-max").value) q.set("max_price",$("f-max").value);
+  const rows = await api("/api/listings?"+q);
+  $("listing-grid").innerHTML = rows.map((l,i)=>listingCard(l,i,`
+    <p class="meta" style="margin-top:10px">${esc(l.description||"")}</p>
+    <div class="row" style="margin-top:12px">
+      <button class="btn-ghost" onclick="genDesc(${l.id})">✍️ AI description</button>
+      <button class="btn-ghost" onclick="listingClients(${l.id})">🎯 Buyers</button>
+    </div>`)).join("") || "<p class='meta'>Koi listing match nahi hui.</p>";
+}
+function listingForm(){
+  openModal(`<h3>Add listing</h3>
+  <label>Title</label><input id="l-title" placeholder="10 Marla Modern House">
+  <div class="row"><div><label>Type</label><select id="l-type"><option>house</option><option>flat</option><option>plot</option><option>commercial</option></select></div>
+  <div><label>Status</label><select id="l-status"><option>available</option><option>reserved</option><option>sold</option><option>rented</option></select></div></div>
+  <div class="row"><div><label>Price (PKR)</label><input id="l-price" type="number"></div>
+  <div><label>Area</label><input id="l-area" placeholder="DHA Phase 6"></div></div>
+  <div class="row"><div><label>Rooms</label><input id="l-rooms" type="number" value="0"></div>
+  <div><label>Baths</label><input id="l-baths" type="number" value="0"></div>
+  <div><label>Size</label><input id="l-size" placeholder="10 Marla"></div></div>
+  <div style="height:16px"></div><button class="btn-gold" style="width:100%" onclick="saveListing()">Save listing</button>`);
+}
+async function saveListing(){
+  try{
+    await api("/api/listings",{method:"POST",body:JSON.stringify({
+      title:$("l-title").value,type:$("l-type").value,status:$("l-status").value,
+      price:+$("l-price").value||0,area:$("l-area").value,rooms:+$("l-rooms").value||0,
+      baths:+$("l-baths").value||0,size:$("l-size").value})});
+    closeModal(); await refresh(); go("listings"); toast("Listing add ho gayi");
+  }catch(e){ toast(e.message); }
+}
+async function genDesc(id){
+  const r = await api(`/api/listings/${id}/generate-description`,{method:"POST"});
+  openModal(`<h3>✍️ Listing description</h3><p class="meta">Mode: ${esc(r.mode)}${r.mode==="template"?" (LLM sirf API key ke sath)":""}</p>
+  <textarea class="msg" id="desc-text">${esc(r.description)}</textarea>
+  <div style="height:12px"></div><button class="btn-gold" style="width:100%" onclick="navigator.clipboard.writeText(document.getElementById('desc-text').value);toast('Copy ho gaya')">Copy description</button>`);
+}
+async function listingClients(id){
+  const rows = await api(`/api/listings/${id}/matching-clients`);
+  openModal(`<h3>🎯 Matching buyers</h3>` + (rows.map(r=>`<div class="lead"><b>${esc(r.client.name)}</b> ${scoreBadge(r.match_score)}<div class="reasons">${r.reasons.map(esc).join(" · ")||"Koi strong reason nahi"}</div></div>`).join("") || "<p class='meta'>Koi client nahi.</p>"));
+}
+
+function pageClients(){
+  const stages = ["new","viewing","negotiation","deal","lost"];
+  $("main").innerHTML = `<h2>Clients Pipeline</h2><p class="sub">Lead score ke sath — stage badlein, message copy karein.</p>
+  <button class="btn-gold" onclick="clientForm()" style="margin-bottom:20px">+ Add client</button>
+  <div class="pipeline">${stages.map(s=>`<div class="col"><h4>${s} (${cache.clients.filter(c=>c.stage===s).length})</h4>
+    ${cache.clients.filter(c=>c.stage===s).map(c=>`<div class="lead"><b>${esc(c.name)}</b> ${scoreBadge(c.lead_score)}
+      <div class="meta">${esc(c.preferred_area)} · ${esc(c.type)} · ${c.rooms} rooms<br>${pkr(c.budget_min)} – ${pkr(c.budget_max)}<br>${esc(c.contact)}</div>
+      <label>Stage</label><select onchange="setStage(${c.id},this.value)">${stages.map(x=>`<option ${x===c.stage?"selected":""}>${x}</option>`).join("")}</select>
+      <div class="row" style="margin-top:10px">
+        <button class="btn-ghost" onclick="clientMatches(${c.id})">🎯 Matches</button>
+        <button class="btn-ghost" onclick="clientMessage(${c.id})">💬 Message</button>
+      </div></div>`).join("")}</div>`).join("")}</div>`;
+}
+function clientForm(){
+  openModal(`<h3>Add client</h3>
+  <label>Name</label><input id="c-name"><label>Contact</label><input id="c-contact" placeholder="0300-1234567">
+  <div class="row"><div><label>Budget min</label><input id="c-min" type="number"></div>
+  <div><label>Budget max</label><input id="c-max" type="number"></div></div>
+  <div class="row"><div><label>Preferred area</label><input id="c-area" placeholder="DHA Phase 6"></div>
+  <div><label>Rooms</label><input id="c-rooms" type="number" value="0"></div>
+  <div><label>Type</label><select id="c-type"><option>house</option><option>flat</option><option>plot</option><option>commercial</option></select></div></div>
+  <div style="height:16px"></div><button class="btn-gold" style="width:100%" onclick="saveClient()">Save client</button>`);
+}
+async function saveClient(){
+  try{
+    await api("/api/clients",{method:"POST",body:JSON.stringify({
+      name:$("c-name").value,contact:$("c-contact").value,budget_min:+$("c-min").value||0,
+      budget_max:+$("c-max").value||0,preferred_area:$("c-area").value,
+      rooms:+$("c-rooms").value||0,type:$("c-type").value,stage:"new"})});
+    closeModal(); await refresh(); go("clients"); toast("Client add ho gaya");
+  }catch(e){ toast(e.message); }
+}
+async function setStage(id, stage){
+  const c = cache.clients.find(x=>x.id===id);
+  const body = {...c, stage}; delete body.id; delete body.created_at;
+  delete body.lead_score; delete body.lead_score_reasons;
+  await api(`/api/clients/${id}`,{method:"PUT",body:JSON.stringify(body)});
+  await refresh(); go("clients"); toast("Stage update: "+stage);
+}
+async function clientMatches(id){
+  const c = cache.clients.find(x=>x.id===id);
+  const rows = await api(`/api/clients/${id}/matches`);
+  openModal(`<h3>🎯 ${esc(c.name)} ke matches</h3>` + rows.map((r,i)=>`<div class="lead"><b>${esc(r.listing.title)}</b> ${scoreBadge(r.match_score)}<div class="meta">${esc(r.listing.area)} · ${pkr(r.listing.price)}</div><div class="reasons">${r.reasons.map(esc).join(" · ")}</div></div>`).join(""));
+}
+async function clientMessage(id){
+  const en = await api(`/api/clients/${id}/message?lang=en`);
+  const ur = await api(`/api/clients/${id}/message?lang=ur`);
+  openModal(`<h3>💬 Ready message</h3><p class="meta">Copy kar ke bhejein — WhatsApp sending abhi live nahi, roadmap hai.</p>
+  <label>English</label><textarea class="msg" id="msg-en">${esc(en.message)}</textarea>
+  <label>Roman Urdu</label><textarea class="msg" id="msg-ur">${esc(ur.message)}</textarea>
+  <div class="row" style="margin-top:14px">
+    <button class="btn-gold" onclick="navigator.clipboard.writeText(document.getElementById('msg-en').value);toast('English copy ho gaya')">Copy English</button>
+    <button class="btn-green" onclick="navigator.clipboard.writeText(document.getElementById('msg-ur').value);toast('Roman Urdu copy ho gaya')">Copy Roman Urdu</button>
+  </div>`);
+}
+
+function pageMatching(){
+  $("main").innerHTML = `<h2>Smart Matching</h2><p class="sub">Client chunein, ranked properties wajah ke sath dekhein.</p>
+  <div class="panel"><label>Client</label>
+  <select id="match-client" onchange="runMatching()">
+    ${cache.clients.map(c=>`<option value="${c.id}">${esc(c.name)} — ${esc(c.preferred_area)}, ${pkr(c.budget_max)} tak</option>`).join("")}
+  </select></div><div class="grid" id="match-grid"></div>`;
+  if(cache.clients.length) runMatching();
+}
+async function runMatching(){
+  const id = $("match-client").value;
+  const rows = await api(`/api/clients/${id}/matches`);
+  $("match-grid").innerHTML = rows.map((r,i)=>listingCard(r.listing,i,`
+    <div style="margin-top:12px">Match score ${scoreBadge(r.match_score)}</div>
+    <div class="reasons">${r.reasons.map(x=>"✓ "+esc(x)).join("<br>")}</div>`)).join("");
+}
+
+function pageViewings(){
+  $("main").innerHTML = `<h2>Viewings</h2><p class="sub">Schedule, complete ya cancel karein.</p>
+  <button class="btn-gold" onclick="viewingForm()" style="margin-bottom:20px">+ Schedule viewing</button>
+  <div class="panel" style="overflow-x:auto"><table><tr><th>Client</th><th>Property</th><th>When</th><th>Status</th><th></th></tr>
+  ${cache.viewings.map(v=>`<tr><td>${esc(v.client_name)}</td><td>${esc(v.listing_title)}</td>
+    <td>${new Date(v.scheduled_at).toLocaleString()}</td><td><span class="badge ${v.status==="cancelled"?"sold":""}">${esc(v.status)}</span></td>
+    <td><button class="btn-ghost" onclick="setViewing(${v.id},'completed')">Complete</button>
+    <button class="btn-ghost" onclick="setViewing(${v.id},'cancelled')">Cancel</button></td></tr>`).join("")}
+  </table></div>`;
+}
+function viewingForm(){
+  openModal(`<h3>Schedule viewing</h3>
+  <label>Client</label><select id="v-client">${cache.clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>
+  <label>Property</label><select id="v-listing">${cache.listings.map(l=>`<option value="${l.id}">${esc(l.title)}</option>`).join("")}</select>
+  <label>Date & time</label><input id="v-when" type="datetime-local">
+  <div style="height:16px"></div><button class="btn-gold" style="width:100%" onclick="saveViewing()">Schedule</button>`);
+}
+async function saveViewing(){
+  try{
+    await api("/api/viewings",{method:"POST",body:JSON.stringify({
+      client_id:+$("v-client").value, listing_id:+$("v-listing").value,
+      scheduled_at:new Date($("v-when").value).toISOString(), status:"scheduled"})});
+    closeModal(); await refresh(); go("viewings"); toast("Viewing schedule ho gayi");
+  }catch(e){ toast(e.message); }
+}
+async function setViewing(id, status){
+  const v = cache.viewings.find(x=>x.id===id);
+  await api(`/api/viewings/${id}`,{method:"PUT",body:JSON.stringify({
+    client_id:v.client_id, listing_id:v.listing_id, scheduled_at:v.scheduled_at,
+    status, notes:v.notes||""})});
+  await refresh(); go("viewings"); toast("Viewing "+status);
+}
+
+function pageAnalytics(){
+  const a = cache.analytics;
+  const bar = (label, val, max) => `<div style="margin:10px 0"><div class="row"><span style="flex:2">${esc(label)}</span><b style="flex:none">${val}</b></div>
+    <div style="background:#0c1930;border-radius:8px;height:12px;margin-top:4px"><div style="width:${max?Math.round(val/max*100):0}%;background:linear-gradient(90deg,var(--gold),var(--emerald));height:12px;border-radius:8px"></div></div></div>`;
+  const maxStage = Math.max(1,...Object.values(a.leads_by_stage));
+  const maxStatus = Math.max(1,...Object.values(a.listings_by_status));
+  $("main").innerHTML = `<h2>Analytics</h2><p class="sub">Pipeline aur stock ki sehat.</p>
+  <div class="kpis">
+    <div class="kpi"><b>${a.total_listings}</b><small>Listings</small></div>
+    <div class="kpi"><b>${a.total_clients}</b><small>Clients</small></div>
+    <div class="kpi"><b>${a.total_viewings}</b><small>Viewings</small></div>
+    <div class="kpi"><b>${pkr(a.pipeline_value)}</b><small>Pipeline value</small></div>
+  </div>
+  <div class="row" style="align-items:start">
+    <div class="panel"><h3>Leads by stage</h3>${Object.entries(a.leads_by_stage).map(([k,v])=>bar(k,v,maxStage)).join("")}</div>
+    <div class="panel"><h3>Listings by status</h3>${Object.entries(a.listings_by_status).map(([k,v])=>bar(k,v,maxStatus)).join("")}
+    <h3 style="margin-top:20px">Top areas</h3>${a.top_areas.map(([k,v])=>bar(k,v,Math.max(1,...a.top_areas.map(x=>x[1])))).join("")}</div>
+  </div>`;
+}
+
+/* ---------- modal ---------- */
+function openModal(html){ $("modal-root").innerHTML = `<div class="modal-bg" onclick="if(event.target===this)closeModal()"><div class="modal">${html}</div></div>`; }
+function closeModal(){ $("modal-root").innerHTML = ""; }
+
+/* ---------- boot ---------- */
+(async function(){
+  renderTop(); loadDemo();
+  if(token){ try{ me = await api("/api/me"); enterApp(); }catch(e){ token=""; localStorage.removeItem("estate_token"); renderTop(); } }
+})();
+</script>
+</body>
+</html>
