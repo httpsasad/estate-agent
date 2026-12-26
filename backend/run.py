@@ -5,4 +5,4 @@ import uvicorn
 
 if __name__ == "__main__":
     os.environ.setdefault("SEED_DEMO", "true")
-    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=False)
+    uvicorn.run("app:app", host="0.0.0.0", port=int(os.getenv("PORT", "8000")), reload=False)
